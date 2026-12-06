@@ -6,23 +6,26 @@ use windows::core::{w, PCWSTR};
 use windows::Foundation::Numerics::Matrix3x2;
 use windows::Win32::Globalization::{MultiByteToWideChar, CP_ACP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS};
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D1_BEZIER_SEGMENT, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_BEGIN_HOLLOW,
-    D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN, D2D1_FILL_MODE_ALTERNATE, D2D1_FILL_MODE_WINDING,
-    D2D_POINT_2F, D2D_RECT_F,
+    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BEZIER_SEGMENT, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED,
+    D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN,
+    D2D1_FILL_MODE_ALTERNATE, D2D1_FILL_MODE_WINDING, D2D1_PIXEL_FORMAT, D2D_POINT_2F, D2D_RECT_F,
+    D2D_SIZE_U,
 };
 use windows::Win32::Graphics::Direct2D::{
-    ID2D1Bitmap, ID2D1DeviceContext, ID2D1Factory1, ID2D1GeometrySink, ID2D1PathGeometry,
-    ID2D1SolidColorBrush, ID2D1StrokeStyle, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_CAP_STYLE_FLAT, D2D1_CAP_STYLE_ROUND,
-    D2D1_DASH_STYLE_DASH, D2D1_DASH_STYLE_DASH_DOT, D2D1_DASH_STYLE_DASH_DOT_DOT,
-    D2D1_DASH_STYLE_DOT, D2D1_DASH_STYLE_SOLID, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ELLIPSE,
-    D2D1_LINE_JOIN_MITER, D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES,
+    ID2D1Bitmap, ID2D1DeviceContext, ID2D1Factory, ID2D1Factory1, ID2D1GeometrySink,
+    ID2D1PathGeometry, ID2D1RenderTarget, ID2D1SolidColorBrush, ID2D1StrokeStyle,
+    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+    D2D1_BITMAP_PROPERTIES, D2D1_CAP_STYLE_FLAT, D2D1_CAP_STYLE_ROUND, D2D1_DASH_STYLE_DASH,
+    D2D1_DASH_STYLE_DASH_DOT, D2D1_DASH_STYLE_DASH_DOT_DOT, D2D1_DASH_STYLE_DOT,
+    D2D1_DASH_STYLE_SOLID, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ELLIPSE, D2D1_LINE_JOIN_MITER,
+    D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES,
 };
 use windows::Win32::Graphics::DirectWrite::{
     IDWriteFactory, IDWriteTextFormat, IDWriteTextLayout, DWRITE_FONT_STRETCH_NORMAL,
     DWRITE_FONT_STYLE_ITALIC, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT, DWRITE_LINE_METRICS,
-    DWRITE_TEXT_RANGE,
+    DWRITE_TEXT_METRICS, DWRITE_TEXT_RANGE,
 };
+use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Imaging::{
     GUID_WICPixelFormat32bppPBGRA, IWICFormatConverter, IWICImagingFactory,
     WICBitmapDitherTypeNone, WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand,
@@ -524,7 +527,7 @@ impl<'a> EmfVectorPlayer<'a> {
             dashStyle: dash_style,
             dashOffset: 0.0,
         };
-        unsafe { self.d2d_factory.CreateStrokeStyle(&props, None).ok() }
+        unsafe { ID2D1Factory::CreateStrokeStyle(self.d2d_factory, &props, None).ok() }
     }
 
     fn select_stock_object(&mut self, idx: u32) {
@@ -623,7 +626,8 @@ impl<'a> EmfVectorPlayer<'a> {
         closed: bool,
         filled: bool,
     ) -> Option<ID2D1PathGeometry> {
-        let geom: ID2D1PathGeometry = unsafe { self.d2d_factory.CreatePathGeometry().ok()? };
+        let geom: ID2D1PathGeometry =
+            unsafe { ID2D1Factory::CreatePathGeometry(self.d2d_factory).ok()? };
         let sink: ID2D1GeometrySink = unsafe { geom.Open().ok()? };
 
         unsafe {
@@ -663,7 +667,8 @@ impl<'a> EmfVectorPlayer<'a> {
         if self.path_ops.is_empty() {
             return None;
         }
-        let geom: ID2D1PathGeometry = unsafe { self.d2d_factory.CreatePathGeometry().ok()? };
+        let geom: ID2D1PathGeometry =
+            unsafe { ID2D1Factory::CreatePathGeometry(self.d2d_factory).ok()? };
         let sink: ID2D1GeometrySink = unsafe { geom.Open().ok()? };
 
         unsafe {
@@ -894,7 +899,8 @@ impl<'a> EmfVectorPlayer<'a> {
         let mut layout_w = 0.0_f32;
         let mut layout_h = font_size_dip;
 
-        if let Ok(metrics) = unsafe { layout.GetMetrics() } {
+        let mut metrics = DWRITE_TEXT_METRICS::default();
+        if unsafe { layout.GetMetrics(&mut metrics) }.is_ok() {
             layout_w = metrics.widthIncludingTrailingWhitespace;
             layout_h = metrics.height;
 
@@ -1041,7 +1047,7 @@ impl<'a> EmfVectorPlayer<'a> {
             };
             let Ok(decoder) = self.wic_factory.CreateDecoderFromStream(
                 &stream,
-                None,
+                std::ptr::null(),
                 WICDecodeMetadataCacheOnDemand,
             ) else {
                 return;
@@ -1066,14 +1072,41 @@ impl<'a> EmfVectorPlayer<'a> {
                 .is_err()
             {
                 return;
+            };
+            let mut width = 0u32;
+            let mut height = 0u32;
+            if converter.GetSize(&mut width, &mut height).is_err() || width == 0 || height == 0 {
+                return;
             }
-            let Ok(d2d_bmp): Result<ID2D1Bitmap, _> =
-                self.d2d_context.CreateBitmapFromWicBitmap(&converter, None)
-            else {
+            let stride = width.saturating_mul(4);
+            let buf_size = (stride as usize).saturating_mul(height as usize);
+            let mut pixels = vec![0u8; buf_size];
+            if converter
+                .CopyPixels(std::ptr::null(), stride, &mut pixels)
+                .is_err()
+            {
+                return;
+            }
+            let bmp_props = D2D1_BITMAP_PROPERTIES {
+                pixelFormat: D2D1_PIXEL_FORMAT {
+                    format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                },
+                dpiX: DIPS_PER_INCH,
+                dpiY: DIPS_PER_INCH,
+            };
+            let Ok(d2d_bmp): Result<ID2D1Bitmap, _> = ID2D1RenderTarget::CreateBitmap(
+                self.d2d_context,
+                D2D_SIZE_U { width, height },
+                Some(pixels.as_ptr() as *const std::ffi::c_void),
+                stride,
+                &bmp_props,
+            ) else {
                 return;
             };
 
-            self.d2d_context.DrawBitmap(
+            ID2D1RenderTarget::DrawBitmap(
+                self.d2d_context,
                 &d2d_bmp,
                 Some(&dest_rect),
                 1.0,
@@ -1708,7 +1741,9 @@ impl<'a> EmfVectorPlayer<'a> {
                                     .push(PathOp::BezierTo(chunk[0], chunk[1], chunk[2]));
                             }
                         } else if seg_pts.len() >= 3 {
-                            if let Ok(geom) = unsafe { self.d2d_factory.CreatePathGeometry() } {
+                            if let Ok(geom) =
+                                unsafe { ID2D1Factory::CreatePathGeometry(self.d2d_factory) }
+                            {
                                 if let Ok(sink) = unsafe { geom.Open() } {
                                     unsafe {
                                         sink.BeginFigure(p0, D2D1_FIGURE_BEGIN_HOLLOW);
