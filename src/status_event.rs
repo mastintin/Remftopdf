@@ -12,9 +12,8 @@ use windows::Win32::Storage::Xps::Printing::{
 };
 use windows::Win32::System::Com::{
     IConnectionPoint, IConnectionPointContainer, IDispatch_Impl, ITypeInfo, DISPATCH_FLAGS,
-    DISPPARAMS, EXCEPINFO,
+    DISPPARAMS, EXCEPINFO, VARIANT,
 };
-use windows::Win32::System::Variant::VARIANT;
 
 use crate::error::{RemfError, REMF_ERR_FINISH_JOB, REMF_ERR_TIMEOUT};
 

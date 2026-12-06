@@ -27,10 +27,10 @@ use windows::Win32::Storage::Xps::Printing::{
     PrintDocumentPackageCompletion_Canceled, PrintDocumentPackageCompletion_Completed,
     PrintDocumentPackageCompletion_Failed, PrintDocumentPackageTargetFactory,
 };
-use windows::Win32::System::Com::StructuredStorage::STGC_DEFAULT;
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, IStream, CLSCTX_INPROC_SERVER,
-    COINIT_MULTITHREADED, STGM_CREATE, STGM_SHARE_EXCLUSIVE, STGM_WRITE, STREAM_SEEK_SET,
+    COINIT_MULTITHREADED, STGC_DEFAULT, STGM_CREATE, STGM_SHARE_EXCLUSIVE, STGM_WRITE,
+    STREAM_SEEK_SET,
 };
 use windows::Win32::UI::Shell::{SHCreateMemStream, SHCreateStreamOnFileEx};
 
