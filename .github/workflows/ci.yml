@@ -1,0 +1,104 @@
+name: Build & Test Windows 32/64-bit
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: Windows ${{ matrix.arch }} (${{ matrix.target }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86
+            target: i686-pc-windows-msvc
+            dll_name: remftopdf32.dll
+            lib_name: remftopdf32.dll.lib
+          - arch: x64
+            target: x86_64-pc-windows-msvc
+            dll_name: remftopdf64.dll
+            lib_name: remftopdf64.dll.lib
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain (${{ matrix.target }})
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build release DLL (${{ matrix.arch }})
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Verify undecorated DLL exports
+        shell: pwsh
+        run: |
+          $dll = "target\${{ matrix.target }}\release\remftopdf.dll"
+          if (-not (Test-Path $dll)) { throw "DLL not found: $dll" }
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem -Path "$vsPath\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -match "Hostx64\\x64" } | Select-Object -First 1 -ExpandProperty FullName
+          $exports = & $dumpbin /EXPORTS $dll
+          $exports | Out-Host
+          foreach ($sym in @(
+            "remftopdf_version",
+            "remftopdf_last_error",
+            "remftopdf_find_pdf_printer",
+            "remftopdf_convert_emf_list",
+            "remftopdf_session_create",
+            "remftopdf_session_add_emf",
+            "remftopdf_session_finish",
+            "remftopdf_session_cancel"
+          )) {
+            if (-not ($exports -match "\b$sym\b")) {
+              throw "Missing expected undecorated export: $sym"
+            }
+          }
+
+      - name: Ensure Print Spooler status for integration test
+        shell: pwsh
+        run: |
+          $svc = Get-Service -Name Spooler -ErrorAction SilentlyContinue
+          if ($svc) {
+            Write-Host "Spooler status: $($svc.Status)"
+            if ($svc.Status -ne 'Running') {
+              try { Start-Service -Name Spooler -ErrorAction Stop } catch { Write-Warning $_ }
+            }
+          }
+          Get-Printer -ErrorAction SilentlyContinue | Format-Table Name, DriverName, PortName
+
+      - name: Run unit and integration tests (${{ matrix.arch }})
+        run: cargo test --target ${{ matrix.target }} -- --nocapture
+
+      - name: Stage build artifacts
+        shell: pwsh
+        run: |
+          $stage = "dist/${{ matrix.arch }}"
+          New-Item -ItemType Directory -Force -Path "$stage/include", "$stage/fivewin" | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/remftopdf.dll" "$stage/${{ matrix.dll_name }}"
+          Copy-Item "target/${{ matrix.target }}/release/remftopdf.dll" "$stage/remftopdf.dll"
+          if (Test-Path "target/${{ matrix.target }}/release/remftopdf.dll.lib") {
+            Copy-Item "target/${{ matrix.target }}/release/remftopdf.dll.lib" "$stage/${{ matrix.lib_name }}"
+          }
+          Copy-Item "include/remftopdf.h" "$stage/include/"
+          Copy-Item "fivewin/*" "$stage/fivewin/"
+          Copy-Item "LICENSE" "$stage/"
+          Copy-Item "README.md" "$stage/"
+
+      - name: Upload DLL artifact (${{ matrix.arch }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: remftopdf-${{ matrix.arch }}
+          path: dist/${{ matrix.arch }}
+          retention-days: 30

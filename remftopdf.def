@@ -1,0 +1,14 @@
+EXPORTS
+    remftopdf_version
+    remftopdf_last_error
+    remftopdf_last_error_w
+    remftopdf_find_pdf_printer
+    remftopdf_find_pdf_printer_w
+    remftopdf_convert_emf_list
+    remftopdf_convert_emf_list_w
+    remftopdf_session_create
+    remftopdf_session_create_w
+    remftopdf_session_add_emf
+    remftopdf_session_add_emf_w
+    remftopdf_session_finish
+    remftopdf_session_cancel

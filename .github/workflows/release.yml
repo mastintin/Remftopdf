@@ -1,0 +1,98 @@
+name: Release Windows 32/64-bit DLLs
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }}
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - arch: x86
+            target: i686-pc-windows-msvc
+            dll_name: remftopdf32.dll
+            lib_name: remftopdf32.dll.lib
+          - arch: x64
+            target: x86_64-pc-windows-msvc
+            dll_name: remftopdf64.dll
+            lib_name: remftopdf64.dll.lib
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Stage files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "out/${{ matrix.arch }}" | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/remftopdf.dll" "out/${{ matrix.arch }}/${{ matrix.dll_name }}"
+          if (Test-Path "target/${{ matrix.target }}/release/remftopdf.dll.lib") {
+            Copy-Item "target/${{ matrix.target }}/release/remftopdf.dll.lib" "out/${{ matrix.arch }}/${{ matrix.lib_name }}"
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.arch }}
+          path: out/${{ matrix.arch }}
+
+  publish:
+    name: Package & Publish Release
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: downloaded
+
+      - name: Assemble release bundle and SHA256 checksums
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $bundle = "bundle"
+          New-Item -ItemType Directory -Force -Path "$bundle/win32", "$bundle/win64", "$bundle/include", "$bundle/fivewin", "release-assets" | Out-Null
+
+          Copy-Item "downloaded/release-x86/*" "$bundle/win32/"
+          Copy-Item "downloaded/release-x64/*" "$bundle/win64/"
+          Copy-Item "include/remftopdf.h" "$bundle/include/"
+          Copy-Item "fivewin/*" "$bundle/fivewin/"
+          Copy-Item "LICENSE" "$bundle/"
+          Copy-Item "README.md" "$bundle/"
+
+          $zipPath = "release-assets/remftopdf-$tag-win32-win64.zip"
+          Compress-Archive -Path "$bundle/*" -DestinationPath $zipPath -Force
+
+          Copy-Item "downloaded/release-x86/remftopdf32.dll" "release-assets/"
+          Copy-Item "downloaded/release-x64/remftopdf64.dll" "release-assets/"
+
+          Get-ChildItem "release-assets/*" | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)"
+          } | Out-File -Encoding ascii "release-assets/SHA256SUMS.txt"
+
+          Get-Content "release-assets/SHA256SUMS.txt"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*
