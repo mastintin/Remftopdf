@@ -400,7 +400,7 @@ HB_FUNC( GENSAMPLEINVOICEEMF )
    hFontSub   = MakeFont600(  72, FW_BOLD,   FALSE, FALSE, 0, L"Arial" );
    hFontBold  = MakeFont600(  58, FW_BOLD,   FALSE, FALSE, 0, L"Arial" );
    hFontNorm  = MakeFont600(  54, FW_NORMAL, FALSE, FALSE, 0, L"Arial" );
-   hFontSmall = MakeFont600(  44, FW_ITALIC, TRUE,  FALSE, 0, L"Arial" );
+   hFontSmall = MakeFont600(  44, FW_NORMAL, TRUE,  TRUE,  0, L"Arial" );
 
    /* Cabecera corporativa azul oscuro */
    hOldPen   = ( HPEN )   SelectObject( hdc, hPenNavy );
