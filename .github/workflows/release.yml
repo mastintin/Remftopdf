@@ -23,6 +23,7 @@ jobs:
             target: i686-pc-windows-msvc
             dll_name: remftopdf32.dll
             lib_name: remftopdf32.dll.lib
+            demo_stem: remftopdf_demo32
             demo_exe: remftopdf_demo32.exe
           - arch: x64
             bits: "64"
@@ -31,6 +32,7 @@ jobs:
             target: x86_64-pc-windows-msvc
             dll_name: remftopdf64.dll
             lib_name: remftopdf64.dll.lib
+            demo_stem: remftopdf_demo64
             demo_exe: remftopdf_demo64.exe
 
     steps:
@@ -78,9 +80,19 @@ jobs:
           Copy-Item "examples/harbour_demo/*" $workDir
           Copy-Item "target/${{ matrix.target }}/release/remftopdf.dll" "$workDir/${{ matrix.dll_name }}"
 
-          $buildCmd = "`"$vcvars`" && set `"PATH=$hbBin;%PATH%`" && cd /d `"$workDir`" && `"$hbmk2`" demo.hbp -comp=${{ matrix.hb_comp }} -o${{ matrix.demo_exe }}"
-          cmd.exe /c $buildCmd
+          $batPath = Join-Path $workDir "build_demo.bat"
+          @(
+            "@echo off",
+            "call `"$vcvars`"",
+            "if errorlevel 1 exit /b 1",
+            "set `"PATH=$hbBin;%PATH%`"",
+            "cd /d `"$workDir`"",
+            "`"$hbmk2`" demo.hbp -comp=${{ matrix.hb_comp }} -o${{ matrix.demo_stem }}"
+          ) | Set-Content -Encoding ascii $batPath
+
+          cmd.exe /c "`"$batPath`""
           if ($LASTEXITCODE -ne 0) { throw "hbmk2 compilation failed with code $LASTEXITCODE" }
+          Remove-Item $batPath -ErrorAction SilentlyContinue
 
           Push-Location $workDir
           try {
