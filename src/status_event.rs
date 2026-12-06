@@ -3,7 +3,7 @@
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use windows::core::{implement, Interface, Result as WinResult, GUID, PCWSTR};
+use windows::core::{implement, Interface, Result as WinResult, GUID, PCWSTR, VARIANT};
 use windows::Win32::Foundation::{DISP_E_MEMBERNOTFOUND, E_NOTIMPL};
 use windows::Win32::Storage::Xps::Printing::{
     IPrintDocumentPackageStatusEvent, IPrintDocumentPackageStatusEvent_Impl,
@@ -12,7 +12,7 @@ use windows::Win32::Storage::Xps::Printing::{
 };
 use windows::Win32::System::Com::{
     IConnectionPoint, IConnectionPointContainer, IDispatch_Impl, ITypeInfo, DISPATCH_FLAGS,
-    DISPPARAMS, EXCEPINFO, VARIANT,
+    DISPPARAMS, EXCEPINFO,
 };
 
 use crate::error::{RemfError, REMF_ERR_FINISH_JOB, REMF_ERR_TIMEOUT};

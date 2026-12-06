@@ -6,9 +6,9 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use windows::core::{Interface, PCWSTR};
-use windows::Foundation::Numerics::{Matrix3x2, Vector2};
+use windows::Foundation::Numerics::Matrix3x2;
 use windows::Win32::Foundation::HMODULE;
-use windows::Win32::Graphics::Direct2D::Common::D2D_SIZE_F;
+use windows::Win32::Graphics::Direct2D::Common::{D2D_POINT_2F, D2D_SIZE_F};
 use windows::Win32::Graphics::Direct2D::{
     D2D1CreateFactory, ID2D1CommandList, ID2D1Device, ID2D1DeviceContext, ID2D1Factory1,
     ID2D1GdiMetafile, ID2D1PrintControl, D2D1_COLOR_SPACE_SRGB, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
@@ -333,11 +333,12 @@ impl PrintPipeline {
             self.d2d_context.BeginDraw();
             self.d2d_context.SetTransform(&Matrix3x2::identity());
 
-            let offset = Vector2 {
-                X: offset_x,
-                Y: offset_y,
+            let offset = D2D_POINT_2F {
+                x: offset_x,
+                y: offset_y,
             };
-            self.d2d_context.DrawGdiMetafile(&metafile, Some(&offset));
+            self.d2d_context
+                .DrawGdiMetafile(&metafile, Some(&offset as *const D2D_POINT_2F));
 
             let end_res = self.d2d_context.EndDraw(None, None);
             self.d2d_context.SetTarget(None);
