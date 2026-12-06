@@ -1,0 +1,8 @@
+-n
+-w1
+-es2
+-gtcgi
+-ldflag=gdi32.lib
+-ldflag=user32.lib
+-ldflag=shell32.lib
+demo_emf_pdf.prg
