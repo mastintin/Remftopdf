@@ -58,8 +58,8 @@ fn create_sample_vector_emf(path: &Path, landscape: bool, title: &str) {
 
         let pen = CreatePen(PS_SOLID, 2, windows::Win32::Foundation::COLORREF(0x0080_3010));
         let brush = CreateSolidBrush(windows::Win32::Foundation::COLORREF(0x00F5_EFE6));
-        let old_pen = SelectObject(hdc, pen.into());
-        let old_brush = SelectObject(hdc, brush.into());
+        let old_pen = SelectObject(hdc, pen);
+        let old_brush = SelectObject(hdc, brush);
 
         let _ = Rectangle(hdc, 40, 40, 520, 160);
         let _ = Ellipse(hdc, 60, 200, 240, 320);
@@ -83,7 +83,7 @@ fn create_sample_vector_emf(path: &Path, landscape: bool, title: &str) {
             (DEFAULT_PITCH.0 | FF_SWISS.0) as u32,
             PCWSTR(font_face.as_ptr()),
         );
-        let old_font = SelectObject(hdc, font.into());
+        let old_font = SelectObject(hdc, font);
         let _ = SetBkMode(hdc, TRANSPARENT);
         let _ = SetTextColor(hdc, windows::Win32::Foundation::COLORREF(0x0020_2020));
 
@@ -96,9 +96,9 @@ fn create_sample_vector_emf(path: &Path, landscape: bool, title: &str) {
         SelectObject(hdc, old_font);
         SelectObject(hdc, old_pen);
         SelectObject(hdc, old_brush);
-        let _ = DeleteObject(font.into());
-        let _ = DeleteObject(pen.into());
-        let _ = DeleteObject(brush.into());
+        let _ = DeleteObject(font);
+        let _ = DeleteObject(pen);
+        let _ = DeleteObject(brush);
 
         let hemf = CloseEnhMetaFile(hdc);
         assert!(!hemf.is_invalid(), "CloseEnhMetaFile failed");
