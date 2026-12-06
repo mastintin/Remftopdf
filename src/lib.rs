@@ -1,5 +1,7 @@
 pub mod emf;
 #[cfg(windows)]
+mod emf_renderer;
+#[cfg(windows)]
 pub mod engine;
 pub mod error;
 pub mod printer;

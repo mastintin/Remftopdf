@@ -20,15 +20,17 @@ Tradicionalmente, la exportación de EMF a PDF en entornos Win32 / FiveWin rende
 ```text
 Archivo .EMF (FiveWin TPrinter / TPreview)
    │
-   ▼  SHCreateMemStream + ID2D1Factory1::CreateGdiMetafile
-ID2D1GdiMetafile (comandos vectoriales GDI)
+   ▼  Parser nativo de registros EMF ([MS-EMF]) en Rust
+Geometrías Direct2D (ID2D1PathGeometry, líneas, cajas, curvas)
+   + Texto vectorial DirectWrite (IDWriteTextLayout, alineación, rotación)
+   + Imágenes WIC puntuales (solo logos/bitmaps embebidos)
    │
-   ▼  ID2D1DeviceContext::DrawGdiMetafile -> ID2D1CommandList
-ID2D1CommandList (resolución independiente, sin bitmap)
+   ▼  Grabación en ID2D1CommandList (evitando DrawGdiMetafile / D1227 rasterization!)
+ID2D1CommandList (100% vectorial, independiente de resolución)
    │
    ▼  ID2D1PrintControl::AddPage + IPrintDocumentPackageTargetFactory
       (con IStream directo al .pdf y espera asíncrona IPrintDocumentPackageStatusEvent)
-Archivo .PDF vectorial nativo (texto seleccionable, fuentes embebidas, líneas nítidas)
+Archivo .PDF vectorial nativo (/Font embebido, texto seleccionable, cero bitmaps de página)
 ```
 
 ### Características principales

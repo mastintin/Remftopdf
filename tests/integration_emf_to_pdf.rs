@@ -191,9 +191,14 @@ fn converts_multipage_emf_to_native_vector_pdf() {
         pdf_bytes.len()
     );
     let pdf_ascii = String::from_utf8_lossy(&pdf_bytes);
+    println!("Generated PDF size: {} bytes", pdf_bytes.len());
     assert!(
         pdf_ascii.contains("/Font"),
-        "Generated PDF should contain embedded vector /Font objects (not a rasterized bitmap)"
+        "Generated PDF must contain embedded vector /Font objects (not a rasterized bitmap)"
+    );
+    assert!(
+        !pdf_ascii.contains("/Subtype /Image") && !pdf_ascii.contains("/Subtype/Image"),
+        "Pure vector EMF must NOT produce rasterized /Image XObjects in the PDF"
     );
 
     // 2. Incremental session API

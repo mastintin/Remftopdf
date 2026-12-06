@@ -8,7 +8,7 @@ use std::time::Duration;
 use windows::core::{Interface, PCWSTR};
 use windows::Foundation::Numerics::Matrix3x2;
 use windows::Win32::Foundation::HMODULE;
-use windows::Win32::Graphics::Direct2D::Common::{D2D_POINT_2F, D2D_SIZE_F};
+use windows::Win32::Graphics::Direct2D::Common::D2D_SIZE_F;
 use windows::Win32::Graphics::Direct2D::{
     D2D1CreateFactory, ID2D1CommandList, ID2D1Device, ID2D1DeviceContext, ID2D1Factory1,
     ID2D1GdiMetafile, ID2D1PrintControl, D2D1_COLOR_SPACE_SRGB, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
@@ -18,6 +18,9 @@ use windows::Win32::Graphics::Direct2D::{
 use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP};
 use windows::Win32::Graphics::Direct3D11::{
     D3D11CreateDevice, ID3D11Device, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION,
+};
+use windows::Win32::Graphics::DirectWrite::{
+    DWriteCreateFactory, IDWriteFactory, DWRITE_FACTORY_TYPE_SHARED,
 };
 use windows::Win32::Graphics::Dxgi::IDXGIDevice;
 use windows::Win32::Graphics::Imaging::{CLSID_WICImagingFactory, IWICImagingFactory};
@@ -35,6 +38,7 @@ use windows::Win32::System::Com::{
 use windows::Win32::UI::Shell::{SHCreateMemStream, SHCreateStreamOnFileEx};
 
 use crate::emf::{parse_emf_header, resolve_page_layout};
+use crate::emf_renderer::EmfVectorPlayer;
 use crate::error::{
     RemfError, REMF_ERR_COM_INIT, REMF_ERR_D2D_INIT, REMF_ERR_FILE_NOT_FOUND,
     REMF_ERR_FINISH_JOB, REMF_ERR_INTERNAL, REMF_ERR_INVALID_ARG, REMF_ERR_NO_PAGES,
@@ -107,6 +111,8 @@ fn create_d3d11_device() -> Result<ID3D11Device, RemfError> {
 struct PrintPipeline {
     d2d_factory: ID2D1Factory1,
     d2d_context: ID2D1DeviceContext,
+    dwrite_factory: IDWriteFactory,
+    wic_factory: IWICImagingFactory,
     print_control: ID2D1PrintControl,
     doc_target: IPrintDocumentPackageTarget,
     status_sub: Option<StatusSubscription>,
@@ -168,6 +174,14 @@ impl PrintPipeline {
                     )
                 },
             )?;
+
+        let dwrite_factory: IDWriteFactory =
+            unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED) }.map_err(|e| {
+                RemfError::new(
+                    REMF_ERR_D2D_INIT,
+                    format!("DWriteCreateFactory failed: {e}"),
+                )
+            })?;
 
         let wic_factory: IWICImagingFactory =
             unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) }
@@ -266,6 +280,8 @@ impl PrintPipeline {
         Ok(Self {
             d2d_factory,
             d2d_context,
+            dwrite_factory,
+            wic_factory,
             print_control,
             doc_target,
             status_sub,
@@ -292,30 +308,11 @@ impl PrintPipeline {
 
         let header = parse_emf_header(&bytes)?;
 
-        let mem_stream: IStream = unsafe { SHCreateMemStream(Some(&bytes)) }.ok_or_else(|| {
-            RemfError::new(
-                REMF_ERR_RENDER_PAGE,
-                format!(
-                    "SHCreateMemStream failed for '{}' ({} bytes)",
-                    emf_path.display(),
-                    bytes.len()
-                ),
-            )
-        })?;
-
-        let metafile: ID2D1GdiMetafile =
-            unsafe { self.d2d_factory.CreateGdiMetafile(&mem_stream) }.map_err(|e| {
-                RemfError::new(
-                    REMF_ERR_RENDER_PAGE,
-                    format!(
-                        "ID2D1Factory1::CreateGdiMetafile('{}') failed: {e}",
-                        emf_path.display()
-                    ),
-                )
-            })?;
-
-        let d2d_bounds = unsafe { metafile.GetBounds() }
-            .ok()
+        // Query optional Direct2D metafile bounds purely for page layout sizing (never DrawGdiMetafile,
+        // which triggers D1227 bitmap rasterization inside ID2D1PrintControl!).
+        let d2d_bounds = unsafe { SHCreateMemStream(Some(&bytes)) }
+            .and_then(|s| unsafe { self.d2d_factory.CreateGdiMetafile(&s) }.ok())
+            .and_then(|mf: ID2D1GdiMetafile| unsafe { mf.GetBounds() }.ok())
             .map(|r| (r.left, r.top, r.right, r.bottom));
 
         let ((page_w, page_h), (offset_x, offset_y)) = resolve_page_layout(&header, d2d_bounds);
@@ -332,16 +329,26 @@ impl PrintPipeline {
             self.d2d_context.SetTarget(&command_list);
             self.d2d_context.BeginDraw();
             self.d2d_context.SetTransform(&Matrix3x2::identity());
+        }
 
-            let offset = D2D_POINT_2F {
-                x: offset_x,
-                y: offset_y,
-            };
-            self.d2d_context
-                .DrawGdiMetafile(&metafile, Some(&offset as *const D2D_POINT_2F));
+        // Translate EMF records directly into native Direct2D vector geometries & DirectWrite text!
+        let play_res = {
+            let mut player = EmfVectorPlayer::new(
+                &self.d2d_factory,
+                &self.d2d_context,
+                &self.dwrite_factory,
+                &self.wic_factory,
+                &header,
+                (offset_x, offset_y),
+            );
+            player.play(&bytes)
+        };
 
+        unsafe {
             let end_res = self.d2d_context.EndDraw(None, None);
             self.d2d_context.SetTarget(None);
+
+            play_res?;
             end_res.map_err(|e| {
                 RemfError::new(
                     REMF_ERR_RENDER_PAGE,
@@ -393,6 +400,8 @@ impl PrintPipeline {
         let Self {
             d2d_factory: _d2d_factory,
             d2d_context: _d2d_context,
+            dwrite_factory: _dwrite_factory,
+            wic_factory: _wic_factory,
             print_control,
             doc_target,
             status_sub,
@@ -410,7 +419,6 @@ impl PrintPipeline {
             })?;
         }
 
-        // Release print_control before waiting so no lingering reference blocks package completion.
         drop(print_control);
 
         if let Some(sub) = status_sub {
@@ -486,9 +494,6 @@ enum WorkerCommand {
     Cancel,
 }
 
-/// Active EMF-to-PDF conversion session running its COM/Direct2D/PrintControl
-/// pipeline on a dedicated MTA worker thread so callers (including FiveWin STA UI threads)
-/// never suffer apartment conflicts or UI deadlocks.
 pub struct PdfSession {
     tx: mpsc::Sender<WorkerCommand>,
     worker: Option<JoinHandle<()>>,
@@ -561,7 +566,6 @@ impl PdfSession {
                     }
                 }
 
-                // Channel closed without explicit Finish -> clean cancel.
                 pipeline.cancel();
             })
             .map_err(|e| {
