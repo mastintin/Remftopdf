@@ -84,10 +84,12 @@ jobs:
           Copy-Item "downloaded/release-x86/remftopdf32.dll" "release-assets/"
           Copy-Item "downloaded/release-x64/remftopdf64.dll" "release-assets/"
 
-          Get-ChildItem "release-assets/*" | ForEach-Object {
-            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-            "$hash  $($_.Name)"
-          } | Out-File -Encoding ascii "release-assets/SHA256SUMS.txt"
+          $files = Get-ChildItem "release-assets/*"
+          $lines = foreach ($f in $files) {
+            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($f.Name)"
+          }
+          $lines | Out-File -Encoding ascii "release-assets/SHA256SUMS.txt"
 
           Get-Content "release-assets/SHA256SUMS.txt"
 
