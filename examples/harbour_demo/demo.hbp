@@ -2,6 +2,11 @@
 -w1
 -es2
 -gtcgi
+-cflag=-MD
+-ldflag=/NODEFAULTLIB:libcmt
+-ldflag=msvcrt.lib
+-ldflag=ucrt.lib
+-ldflag=vcruntime.lib
 -ldflag=gdi32.lib
 -ldflag=user32.lib
 -ldflag=shell32.lib
