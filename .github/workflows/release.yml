@@ -64,7 +64,7 @@ jobs:
           if (-not $asset) { throw "Could not find FiveTechSoft Harbour MSVC ${{ matrix.bits }}-bit zip" }
 
           Invoke-WebRequest -Uri $asset.download_url -OutFile "harbour.zip"
-          Expand-Archive -Path "harbour.zip" -DestinationPath "hb_sdk" -Force
+          7z x harbour.zip -ohb_sdk -y | Out-Null
 
           $hbmk2 = Get-ChildItem -Path "$PWD\hb_sdk" -Recurse -Filter "hbmk2.exe" | Select-Object -First 1 -ExpandProperty FullName
           $hbBin = Split-Path -Parent $hbmk2
