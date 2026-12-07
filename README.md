@@ -142,6 +142,10 @@ else
 endif
 ```
 
+### Opción 4: Generación directa de PDF con `krilla` (sin impresora virtual, reemplazo moderno de HaruPDF)
+
+La misma DLL incluye además un motor directo basado en **`krilla`** ([`fivewin/krillapdf.prg`](fivewin/krillapdf.prg), [`fivewin/example_krilla.prg`](fivewin/example_krilla.prg) y [`examples/harbour_krilla_demo/demo_krilla_pdf.prg`](examples/harbour_krilla_demo/demo_krilla_pdf.prg)) con soporte para texto UTF-8, cajas redondeadas, círculos, transparencia/marcas de agua, imágenes, enlaces URL e internos, códigos QR/barras (`hb_zebra`), PDF/A y adjuntos (Factur-X / Verifactu) sin depender de ninguna impresora virtual de Windows.
+
 ---
 
 ## API C exportada (`include/remftopdf.h`)

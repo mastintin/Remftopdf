@@ -25,6 +25,8 @@ jobs:
             lib_name: remftopdf32.dll.lib
             demo_stem: remftopdf_demo32
             demo_exe: remftopdf_demo32.exe
+            kr_demo_stem: demo_krilla32
+            kr_demo_exe: demo_krilla32.exe
           - arch: x64
             bits: "64"
             vcvars: vcvars64.bat
@@ -35,6 +37,8 @@ jobs:
             lib_name: remftopdf64.dll.lib
             demo_stem: remftopdf_demo64
             demo_exe: remftopdf_demo64.exe
+            kr_demo_stem: demo_krilla64
+            kr_demo_exe: demo_krilla64.exe
 
     steps:
       - name: Checkout repository
@@ -136,6 +140,7 @@ jobs:
           $workDir = Join-Path $PWD "harbour_run_${{ matrix.arch }}"
           New-Item -ItemType Directory -Force -Path $workDir | Out-Null
           Copy-Item "examples/harbour_demo/*" $workDir
+          Copy-Item "examples/harbour_krilla_demo/*" $workDir
           Copy-Item "target/${{ matrix.target }}/release/remftopdf.dll" "$workDir/${{ matrix.dll_name }}"
 
           $batPath = Join-Path $workDir "build_demo.bat"
@@ -145,7 +150,9 @@ jobs:
             "if errorlevel 1 exit /b 1",
             "set `"PATH=$hbBin;%PATH%`"",
             "cd /d `"$workDir`"",
-            "`"$hbmk2`" demo.hbp -comp=${{ matrix.hb_comp }} -o${{ matrix.demo_stem }}"
+            "`"$hbmk2`" demo.hbp -comp=${{ matrix.hb_comp }} -o${{ matrix.demo_stem }}",
+            "if errorlevel 1 exit /b 1",
+            "`"$hbmk2`" demo_krilla.hbp -comp=${{ matrix.hb_comp }} -o${{ matrix.kr_demo_stem }}"
           ) | Set-Content -Encoding ascii $batPath
 
           cmd.exe /c "`"$batPath`""
@@ -163,7 +170,17 @@ jobs:
             $ascii = [System.Text.Encoding]::ASCII.GetString($raw)
             if (-not $ascii.StartsWith("%PDF-")) { throw "Generated file is not a valid PDF" }
             if (-not $ascii.Contains("/Font")) { throw "Harbour-generated PDF is missing embedded vector /Font objects!" }
-            Write-Host "Verified Harbour vector PDF ($($raw.Length) bytes) with embedded /Font!"
+            Write-Host "Verified Harbour Direct2D vector PDF ($($raw.Length) bytes) with embedded /Font!"
+
+            & ".\${{ matrix.kr_demo_exe }}" "sample_output"
+            if ($LASTEXITCODE -ne 0) { throw "${{ matrix.kr_demo_exe }} failed with exit code $LASTEXITCODE" }
+
+            $krPdfPath = "sample_output/demo_krilla_harbour.pdf"
+            if (-not (Test-Path $krPdfPath)) { throw "Expected Krilla PDF not created: $krPdfPath" }
+            $krRaw = [System.IO.File]::ReadAllBytes((Resolve-Path $krPdfPath))
+            $krAscii = [System.Text.Encoding]::ASCII.GetString($krRaw)
+            if (-not $krAscii.StartsWith("%PDF-")) { throw "Krilla generated file is not a valid PDF" }
+            Write-Host "Verified Harbour Krilla direct PDF ($($krRaw.Length) bytes)!"
           } finally {
             Pop-Location
           }
@@ -173,7 +190,7 @@ jobs:
         run: |
           $stage = "dist/${{ matrix.arch }}"
           $workDir = "harbour_run_${{ matrix.arch }}"
-          New-Item -ItemType Directory -Force -Path "$stage/include", "$stage/fivewin", "$stage/harbour_demo/sample_output" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$stage/include", "$stage/fivewin", "$stage/harbour_demo/sample_output", "$stage/harbour_krilla_demo" | Out-Null
           Copy-Item "target/${{ matrix.target }}/release/remftopdf.dll" "$stage/${{ matrix.dll_name }}"
           Copy-Item "target-standalone/${{ matrix.target }}/release/remftopdf.dll" "$stage/${{ matrix.standalone_dll }}"
           Copy-Item "target/${{ matrix.target }}/release/remftopdf.dll" "$stage/remftopdf.dll"
@@ -181,7 +198,9 @@ jobs:
             Copy-Item "target/${{ matrix.target }}/release/remftopdf.dll.lib" "$stage/${{ matrix.lib_name }}"
           }
           Copy-Item "$workDir/${{ matrix.demo_exe }}" "$stage/"
+          Copy-Item "$workDir/${{ matrix.kr_demo_exe }}" "$stage/"
           Copy-Item "examples/harbour_demo/*" "$stage/harbour_demo/"
+          Copy-Item "examples/harbour_krilla_demo/*" "$stage/harbour_krilla_demo/"
           Copy-Item "$workDir/sample_output/*" "$stage/harbour_demo/sample_output/"
           Copy-Item "include/remftopdf.h" "$stage/include/"
           Copy-Item "fivewin/*" "$stage/fivewin/"

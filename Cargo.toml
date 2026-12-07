@@ -1,9 +1,9 @@
 [package]
 name = "remftopdf"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 license = "MIT"
-description = "Native vector EMF-to-PDF Windows DLL (32/64-bit) using Direct2D ID2D1PrintControl, designed for FiveWin print preview"
+description = "Native vector EMF-to-PDF (Direct2D ID2D1PrintControl) and direct PDF generation (krilla) Windows DLL (32/64-bit) for FiveWin & Harbour"
 repository = "https://github.com/mastintin/Remftopdf"
 keywords = ["emf", "pdf", "direct2d", "fivewin", "windows"]
 categories = ["multimedia::images", "os::windows-apis"]

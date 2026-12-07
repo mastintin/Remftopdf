@@ -26,6 +26,8 @@ jobs:
             lib_name: remftopdf32.dll.lib
             demo_stem: remftopdf_demo32
             demo_exe: remftopdf_demo32.exe
+            kr_demo_stem: demo_krilla32
+            kr_demo_exe: demo_krilla32.exe
           - arch: x64
             bits: "64"
             vcvars: vcvars64.bat
@@ -36,6 +38,8 @@ jobs:
             lib_name: remftopdf64.dll.lib
             demo_stem: remftopdf_demo64
             demo_exe: remftopdf_demo64.exe
+            kr_demo_stem: demo_krilla64
+            kr_demo_exe: demo_krilla64.exe
 
     steps:
       - uses: actions/checkout@v4
@@ -86,6 +90,7 @@ jobs:
           $workDir = Join-Path $PWD "harbour_out_${{ matrix.arch }}"
           New-Item -ItemType Directory -Force -Path $workDir | Out-Null
           Copy-Item "examples/harbour_demo/*" $workDir
+          Copy-Item "examples/harbour_krilla_demo/*" $workDir
           Copy-Item "target/${{ matrix.target }}/release/remftopdf.dll" "$workDir/${{ matrix.dll_name }}"
 
           $batPath = Join-Path $workDir "build_demo.bat"
@@ -95,7 +100,9 @@ jobs:
             "if errorlevel 1 exit /b 1",
             "set `"PATH=$hbBin;%PATH%`"",
             "cd /d `"$workDir`"",
-            "`"$hbmk2`" demo.hbp -comp=${{ matrix.hb_comp }} -o${{ matrix.demo_stem }}"
+            "`"$hbmk2`" demo.hbp -comp=${{ matrix.hb_comp }} -o${{ matrix.demo_stem }}",
+            "if errorlevel 1 exit /b 1",
+            "`"$hbmk2`" demo_krilla.hbp -comp=${{ matrix.hb_comp }} -o${{ matrix.kr_demo_stem }}"
           ) | Set-Content -Encoding ascii $batPath
 
           cmd.exe /c "`"$batPath`""
@@ -106,6 +113,8 @@ jobs:
           try {
             & ".\${{ matrix.demo_exe }}" "sample_output" "--ci"
             if ($LASTEXITCODE -ne 0) { throw "${{ matrix.demo_exe }} execution failed with code $LASTEXITCODE" }
+            & ".\${{ matrix.kr_demo_exe }}" "sample_output"
+            if ($LASTEXITCODE -ne 0) { throw "${{ matrix.kr_demo_exe }} execution failed with code $LASTEXITCODE" }
           } finally {
             Pop-Location
           }
@@ -120,6 +129,7 @@ jobs:
             Copy-Item "target/${{ matrix.target }}/release/remftopdf.dll.lib" "out/${{ matrix.arch }}/${{ matrix.lib_name }}"
           }
           Copy-Item "harbour_out_${{ matrix.arch }}/${{ matrix.demo_exe }}" "out/${{ matrix.arch }}/"
+          Copy-Item "harbour_out_${{ matrix.arch }}/${{ matrix.kr_demo_exe }}" "out/${{ matrix.arch }}/"
           Copy-Item "harbour_out_${{ matrix.arch }}/sample_output/*" "out/${{ matrix.arch }}/samples/"
 
       - uses: actions/upload-artifact@v4
@@ -143,16 +153,17 @@ jobs:
         run: |
           $tag = "${{ github.ref_name }}"
           $bundle = "bundle"
-          New-Item -ItemType Directory -Force -Path "$bundle/win32", "$bundle/win64", "$bundle/include", "$bundle/fivewin", "$bundle/examples/harbour_demo", "$bundle/samples_generated", "release-assets" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$bundle/win32", "$bundle/win64", "$bundle/include", "$bundle/fivewin", "$bundle/examples/harbour_demo", "$bundle/examples/harbour_krilla_demo", "$bundle/samples_generated", "release-assets" | Out-Null
 
           Copy-Item "downloaded/release-x86/remftopdf32*.dll*" "$bundle/win32/"
-          Copy-Item "downloaded/release-x86/remftopdf_demo32.exe" "$bundle/win32/"
+          Copy-Item "downloaded/release-x86/*.exe" "$bundle/win32/"
           Copy-Item "downloaded/release-x64/remftopdf64*.dll*" "$bundle/win64/"
-          Copy-Item "downloaded/release-x64/remftopdf_demo64.exe" "$bundle/win64/"
+          Copy-Item "downloaded/release-x64/*.exe" "$bundle/win64/"
           Copy-Item "downloaded/release-x64/samples/*" "$bundle/samples_generated/"
           Copy-Item "include/remftopdf.h" "$bundle/include/"
           Copy-Item "fivewin/*" "$bundle/fivewin/"
           Copy-Item "examples/harbour_demo/*" "$bundle/examples/harbour_demo/"
+          Copy-Item "examples/harbour_krilla_demo/*" "$bundle/examples/harbour_krilla_demo/"
           Copy-Item "LICENSE" "$bundle/"
           Copy-Item "README.md" "$bundle/"
 
@@ -165,7 +176,10 @@ jobs:
           Copy-Item "downloaded/release-x64/remftopdf64_standalone.dll" "release-assets/"
           Copy-Item "downloaded/release-x86/remftopdf_demo32.exe" "release-assets/"
           Copy-Item "downloaded/release-x64/remftopdf_demo64.exe" "release-assets/"
+          Copy-Item "downloaded/release-x86/demo_krilla32.exe" "release-assets/"
+          Copy-Item "downloaded/release-x64/demo_krilla64.exe" "release-assets/"
           Copy-Item "downloaded/release-x64/samples/demo_factura_completa.pdf" "release-assets/"
+          Copy-Item "downloaded/release-x64/samples/demo_krilla_harbour.pdf" "release-assets/"
 
           $files = Get-ChildItem "release-assets/*"
           $lines = foreach ($f in $files) {
