@@ -2,12 +2,22 @@
 -w1
 -es2
 -gtcgi
--cflag=-MD
--ldflag=/NODEFAULTLIB:libcmt
--ldflag=msvcrt.lib
--ldflag=ucrt.lib
--ldflag=vcruntime.lib
--ldflag=gdi32.lib
--ldflag=user32.lib
--ldflag=shell32.lib
+
+# MSVC 32/64-bit (compatible con las builds oficiales Harbour MSVC de FiveTechSoft)
+{msvc|msvc64}-cflag=-MD
+{msvc|msvc64}-ldflag=/NODEFAULTLIB:libcmt
+{msvc|msvc64}-ldflag=msvcrt.lib
+{msvc|msvc64}-ldflag=ucrt.lib
+{msvc|msvc64}-ldflag=vcruntime.lib
+{msvc|msvc64}-ldflag=gdi32.lib
+{msvc|msvc64}-ldflag=user32.lib
+{msvc|msvc64}-ldflag=shell32.lib
+
+# MinGW 32/64-bit
+{mingw|mingw64}-ldflag=-lgdi32
+{mingw|mingw64}-ldflag=-luser32
+{mingw|mingw64}-ldflag=-lshell32
+
+# Borland / Embarcadero BCC 32/64-bit: import32/import64 ya incluye gdi32, user32 y shell32
+
 demo_emf_pdf.prg

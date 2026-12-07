@@ -171,17 +171,20 @@ return
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
-#include <stdint.h>
 #include <stdio.h>
 #include "hbapi.h"
 
+#ifndef CLEARTYPE_QUALITY
+   #define CLEARTYPE_QUALITY 5
+#endif
+
 typedef const char* (__stdcall *PFN_VERSION)( void );
-typedef int32_t     (__stdcall *PFN_LAST_ERROR)( char*, uint32_t );
-typedef int32_t     (__stdcall *PFN_FIND_PRINTER)( char*, uint32_t );
-typedef int32_t     (__stdcall *PFN_CONVERT_LIST)( const char*, const char*, const char*, uint32_t );
-typedef void*       (__stdcall *PFN_SESS_CREATE)( const char*, const char*, uint32_t );
-typedef int32_t     (__stdcall *PFN_SESS_ADD)( void*, const char* );
-typedef int32_t     (__stdcall *PFN_SESS_FINISH)( void* );
+typedef HB_I32      (__stdcall *PFN_LAST_ERROR)( char*, HB_U32 );
+typedef HB_I32      (__stdcall *PFN_FIND_PRINTER)( char*, HB_U32 );
+typedef HB_I32      (__stdcall *PFN_CONVERT_LIST)( const char*, const char*, const char*, HB_U32 );
+typedef void*       (__stdcall *PFN_SESS_CREATE)( const char*, const char*, HB_U32 );
+typedef HB_I32      (__stdcall *PFN_SESS_ADD)( void*, const char* );
+typedef HB_I32      (__stdcall *PFN_SESS_FINISH)( void* );
 typedef void        (__stdcall *PFN_SESS_CANCEL)( void* );
 
 static HMODULE          s_hDll         = NULL;
@@ -205,8 +208,12 @@ HB_FUNC( REMF_LOADDLL )
    {
 #if defined( _WIN64 )
       s_hDll = LoadLibraryA( "remftopdf64.dll" );
+      if( s_hDll == NULL )
+         s_hDll = LoadLibraryA( "remftopdf64_standalone.dll" );
 #else
       s_hDll = LoadLibraryA( "remftopdf32.dll" );
+      if( s_hDll == NULL )
+         s_hDll = LoadLibraryA( "remftopdf32_standalone.dll" );
 #endif
       if( s_hDll == NULL )
          s_hDll = LoadLibraryA( "remftopdf.dll" );
@@ -249,14 +256,14 @@ HB_FUNC( REMF_VERSION )
 HB_FUNC( REMF_LASTERROR )
 {
    char buf[ 1024 ] = { 0 };
-   int32_t n = s_pfnLastErr ? s_pfnLastErr( buf, sizeof( buf ) ) : 0;
+   HB_I32 n = s_pfnLastErr ? s_pfnLastErr( buf, sizeof( buf ) ) : 0;
    hb_retclen( buf, n > 0 ? n : 0 );
 }
 
 HB_FUNC( REMF_FINDPDFPRINTER )
 {
    char buf[ 256 ] = { 0 };
-   int32_t n = s_pfnFindPrn ? s_pfnFindPrn( buf, sizeof( buf ) ) : 0;
+   HB_I32 n = s_pfnFindPrn ? s_pfnFindPrn( buf, sizeof( buf ) ) : 0;
    hb_retclen( buf, n > 0 ? n : 0 );
 }
 
@@ -265,7 +272,7 @@ HB_FUNC( REMF_CONVERTLIST )
    const char* szEmfs = hb_parc( 1 );
    const char* szPdf  = hb_parc( 2 );
    const char* szPrn  = hb_parc( 3 );
-   uint32_t    nDpi   = ( uint32_t ) hb_parni( 4 );
+   HB_U32      nDpi   = ( HB_U32 ) hb_parni( 4 );
 
    if( ! s_pfnConvList || ! szEmfs || ! szPdf )
    {
@@ -279,7 +286,7 @@ HB_FUNC( REMF_SESSIONCREATE )
 {
    const char* szPdf = hb_parc( 1 );
    const char* szPrn = hb_parc( 2 );
-   uint32_t    nDpi  = ( uint32_t ) hb_parni( 3 );
+   HB_U32      nDpi  = ( HB_U32 ) hb_parni( 3 );
 
    if( ! s_pfnSessNew || ! szPdf )
    {
@@ -662,7 +669,7 @@ HB_FUNC( GENSAMPLEMIXEDLOGOEMF )
    const char* szPath = hb_parc( 1 );
    HDC hdc = Create600DpiEmf( szPath, 21000, 29700, 4960, 7016 );
    BITMAPINFO bmi;
-   uint32_t pixels[ 32 * 32 ];
+   HB_U32 pixels[ 32 * 32 ];
    int x, y;
    HPEN hPenBorder, hOldPen;
    HFONT hFontTitle, hFontBody, hOldFont;

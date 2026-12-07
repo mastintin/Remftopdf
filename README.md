@@ -57,12 +57,16 @@ Archivo .PDF vectorial nativo (/Font embebido, texto seleccionable, cero bitmaps
 
 Cada push a `main` compila y publica los binarios como artefactos en **GitHub Actions**, y cada tag `v*` crea un **GitHub Release** con:
 
-- `remftopdf32.dll` + `remftopdf32.dll.lib` + `remftopdf_demo32.exe` (Windows 32 bits / `i686-pc-windows-msvc`)
-- `remftopdf64.dll` + `remftopdf64.dll.lib` + `remftopdf_demo64.exe` (Windows 64 bits / `x86_64-pc-windows-msvc`)
-- `demo_factura_completa.pdf` (PDF multipágina vectorial generado en vivo por el `.exe` de Harbour en CI)
-- `include/remftopdf.h`
-- `fivewin/remftopdf.prg` y `fivewin/example_preview.prg`
-- `examples/harbour_demo/demo_emf_pdf.prg` y `examples/harbour_demo/demo.hbp`
+- **DLLs CRT dinámico (estándar MSVC)**:
+  - `remftopdf32.dll` + `remftopdf32.dll.lib` (Windows 32 bits / `i686-pc-windows-msvc`)
+  - `remftopdf64.dll` + `remftopdf64.dll.lib` (Windows 64 bits / `x86_64-pc-windows-msvc`)
+- **DLLs autónomas sin dependencia de `vcruntime140.dll` (`+crt-static`, recomendadas para despliegues con Borland/Embarcadero BCC)**:
+  - `remftopdf32_standalone.dll` (Windows 32 bits, 0 dependencias externas)
+  - `remftopdf64_standalone.dll` (Windows 64 bits, 0 dependencias externas)
+- **Ejecutables Demo Harbour + PDF vectorial de muestra**:
+  - `remftopdf_demo32.exe` / `remftopdf_demo64.exe`
+  - `demo_factura_completa.pdf` (PDF multipágina vectorial generado en vivo por el `.exe` de Harbour en CI)
+- `include/remftopdf.h`, `fivewin/remftopdf.prg`, `fivewin/example_preview.prg` y `examples/harbour_demo/*`
 
 ---
 
@@ -76,10 +80,26 @@ En [`examples/harbour_demo/demo_emf_pdf.prg`](examples/harbour_demo/demo_emf_pdf
    - `pagina3_albaran_logo.emf`: Albarán mixto con imagen DIB (`StretchDIBits`) combinada con polígonos y texto 100% vectorial.
 2. **Exporta los EMFs a PDF vectorial** probando tanto `remftopdf_convert_emf_list()` como la sesión incremental (`Create` -> `AddEmf` -> `Finish`).
 
-Uso en Windows (colocando `remftopdf_demo64.exe` junto a `remftopdf64.dll`):
+Uso en Windows (colocando `remftopdf_demo64.exe` junto a `remftopdf64.dll` o `remftopdf64_standalone.dll`):
 
 ```bat
 remftopdf_demo64.exe mis_pruebas --open
+```
+
+Compilación local de `demo.hbp` con cualquier compilador C soportado por Harbour (sin necesitar `.lib` de Remftopdf):
+
+```bat
+:: Con Borland / Embarcadero BCC (32 o 64 bits)
+hbmk2 demo.hbp -comp=bcc
+hbmk2 demo.hbp -comp=bcc64
+
+:: Con Microsoft Visual C++ (32 o 64 bits)
+hbmk2 demo.hbp -comp=msvc
+hbmk2 demo.hbp -comp=msvc64
+
+:: Con MinGW (32 o 64 bits)
+hbmk2 demo.hbp -comp=mingw
+hbmk2 demo.hbp -comp=mingw64
 ```
 
 ---

@@ -18,15 +18,17 @@
 // Puedes renombrar remftopdf32.dll / remftopdf64.dll a "remftopdf.dll"
 // junto a tu .EXE, o dejar ambas en la misma carpeta.
 #ifdef __ARCH64__
-   #define REMF_DLL_NAME "remftopdf64.dll"
+   #define REMF_DLL_NAME            "remftopdf64.dll"
+   #define REMF_DLL_STANDALONE_NAME "remftopdf64_standalone.dll"
 #else
-   #define REMF_DLL_NAME "remftopdf32.dll"
+   #define REMF_DLL_NAME            "remftopdf32.dll"
+   #define REMF_DLL_STANDALONE_NAME "remftopdf32_standalone.dll"
 #endif
 
 static hRemfDll := 0
 
 //----------------------------------------------------------------------------//
-// Carga la DLL una sola vez (intenta remftopdf32/64.dll y luego remftopdf.dll)
+// Carga la DLL una sola vez (intenta remftopdf32/64.dll, luego _standalone y remftopdf.dll)
 //----------------------------------------------------------------------------//
 function RemfToPdf_Load( cCustomDll )
 
@@ -40,6 +42,10 @@ function RemfToPdf_Load( cCustomDll )
 
    if hRemfDll == 0
       hRemfDll := LoadLibrary( REMF_DLL_NAME )
+   endif
+
+   if hRemfDll == 0
+      hRemfDll := LoadLibrary( REMF_DLL_STANDALONE_NAME )
    endif
 
    if hRemfDll == 0
