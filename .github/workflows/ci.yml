@@ -79,7 +79,10 @@ jobs:
             "remftopdf_session_create",
             "remftopdf_session_add_emf",
             "remftopdf_session_finish",
-            "remftopdf_session_cancel"
+            "remftopdf_session_cancel",
+            "remftopdf_kr_create",
+            "remftopdf_kr_draw_text_ex",
+            "remftopdf_kr_finish"
           )) {
             if (-not ($exports -match "\b$sym\b")) {
               throw "Missing expected undecorated export: $sym"

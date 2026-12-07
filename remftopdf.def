@@ -12,3 +12,25 @@ EXPORTS
     remftopdf_session_add_emf_w
     remftopdf_session_finish
     remftopdf_session_cancel
+    remftopdf_kr_create
+    remftopdf_kr_add_page
+    remftopdf_kr_goto_page
+    remftopdf_kr_add_page_link
+    remftopdf_kr_define_font
+    remftopdf_kr_draw_text
+    remftopdf_kr_draw_text_ex
+    remftopdf_kr_draw_image
+    remftopdf_kr_draw_line
+    remftopdf_kr_draw_rect
+    remftopdf_kr_draw_rect_ex
+    remftopdf_kr_draw_circle
+    remftopdf_kr_set_default_size
+    remftopdf_kr_page_count
+    remftopdf_kr_current_page
+    remftopdf_kr_measure_text
+    remftopdf_kr_add_url_link
+    remftopdf_kr_set_metadata
+    remftopdf_kr_set_pdfa
+    remftopdf_kr_attach_file
+    remftopdf_kr_finish
+    remftopdf_kr_cancel

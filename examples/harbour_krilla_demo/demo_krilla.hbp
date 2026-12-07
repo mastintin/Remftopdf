@@ -1,0 +1,19 @@
+-n
+-w1
+-es2
+-gtcgi
+
+# MSVC 32/64-bit
+{msvc|msvc64}-cflag=-MD
+{msvc|msvc64}-ldflag=/NODEFAULTLIB:libcmt
+{msvc|msvc64}-ldflag=msvcrt.lib
+{msvc|msvc64}-ldflag=ucrt.lib
+{msvc|msvc64}-ldflag=vcruntime.lib
+{msvc|msvc64}-ldflag=user32.lib
+
+# MinGW 32/64-bit
+{mingw|mingw64}-ldflag=-luser32
+
+-lhbzebra
+
+demo_krilla_pdf.prg
