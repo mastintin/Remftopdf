@@ -190,7 +190,7 @@ jobs:
         run: |
           $stage = "dist/${{ matrix.arch }}"
           $workDir = "harbour_run_${{ matrix.arch }}"
-          New-Item -ItemType Directory -Force -Path "$stage/include", "$stage/fivewin", "$stage/harbour_demo/sample_output", "$stage/harbour_krilla_demo" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$stage/include", "$stage/docs", "$stage/fivewin", "$stage/harbour_demo/sample_output", "$stage/harbour_krilla_demo" | Out-Null
           Copy-Item "target/${{ matrix.target }}/release/remftopdf.dll" "$stage/${{ matrix.dll_name }}"
           Copy-Item "target-standalone/${{ matrix.target }}/release/remftopdf.dll" "$stage/${{ matrix.standalone_dll }}"
           Copy-Item "target/${{ matrix.target }}/release/remftopdf.dll" "$stage/remftopdf.dll"
@@ -203,6 +203,7 @@ jobs:
           Copy-Item "examples/harbour_krilla_demo/*" "$stage/harbour_krilla_demo/"
           Copy-Item "$workDir/sample_output/*" "$stage/harbour_demo/sample_output/"
           Copy-Item "include/remftopdf.h" "$stage/include/"
+          Copy-Item "docs/*" "$stage/docs/"
           Copy-Item "fivewin/*" "$stage/fivewin/"
           Copy-Item "LICENSE" "$stage/"
           Copy-Item "README.md" "$stage/"

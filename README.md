@@ -3,19 +3,37 @@
 [![Build & Test Windows 32/64-bit](https://github.com/mastintin/Remftopdf/actions/workflows/ci.yml/badge.svg)](https://github.com/mastintin/Remftopdf/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Remftopdf** es una librería open-source escrita en **Rust** que genera DLLs nativas de Windows (**32 bits** y **64 bits**) para convertir archivos **EMF** (como los generados por el visualizador de impresión `TPreview` / `rpreview.prg` de **FiveWin**) en archivos **PDF vectoriales nativos** utilizando la API **Direct2D `ID2D1PrintControl`**, eliminando la rasterización a bitmaps.
+**Remftopdf** es una librería open-source escrita en **Rust** que genera DLLs nativas de Windows (**32 bits** y **64 bits**) para **FiveWin** y **Harbour**, reuniendo **dos motores PDF 100% vectoriales** en una sola DLL sin necesidad de enlazar ninguna `.lib`:
+
+1. **Conversor EMF -> PDF Vectorial (`ID2D1PrintControl`)**: convierte los archivos `.emf` generados por el visualizador de impresión `TPreview` (`rpreview.prg`) de FiveWin en PDFs vectoriales nativos con texto seleccionable, eliminando la clásica rasterización a bitmaps.
+2. **Generador PDF Directo `TKrillaPdf` (`krilla`) — Sustituto moderno de HaruPDF (`libhpdf`)**: crea documentos PDF vectoriales directamente por código sin impresoras virtuales, con soporte transparente para UTF-8 y ANSI (`€`, `ñ`), fuentes TrueType de Windows con *subsetting* automático, transparencia/marcas de agua, códigos QR y de barras vectoriales (`hb_zebra`), enlaces clicables, **PDF/A-2b / PDF/A-3b** y adjuntos XML (**Factur-X / Verifactu**).
+   - **[Leer el Manual Completo de `TKrillaPdf` y Guía de Migración desde HaruPDF (`docs/TKRILLAPDF.md`)](docs/TKRILLAPDF.md)**
 
 ---
 
-## ¿Por qué Remftopdf?
+## Descarga directa (sin instalar ni compilar nada en local)
 
-Tradicionalmente, la exportación de EMF a PDF en entornos Win32 / FiveWin renderiza cada página EMF en un bitmap (`HBITMAP`) e incrusta esa imagen dentro del PDF. Eso provoca:
+En [**GitHub Releases**](https://github.com/mastintin/Remftopdf/releases) tienes listos para descargar:
 
-- Texto **no seleccionable** ni buscable.
-- Archivos PDF muy pesados.
-- Pérdida de nitidez al hacer zoom o imprimir.
+- **DLLs CRT dinámico (estándar MSVC)**:
+  - `remftopdf32.dll` + `remftopdf32.dll.lib` (Windows 32 bits / `i686-pc-windows-msvc`)
+  - `remftopdf64.dll` + `remftopdf64.dll.lib` (Windows 64 bits / `x86_64-pc-windows-msvc`)
+- **DLLs autónomas sin dependencia de `vcruntime140.dll` (`+crt-static`, ideales para Borland/Embarcadero BCC)**:
+  - `remftopdf32_standalone.dll` (Windows 32 bits, 0 dependencias externas)
+  - `remftopdf64_standalone.dll` (Windows 64 bits, 0 dependencias externas)
+- **Ejecutables Demo Harbour + PDFs vectoriales de muestra**:
+  - `remftopdf_demo32.exe` / `remftopdf_demo64.exe` + `demo_factura_completa.pdf` (conversión EMF -> Direct2D)
+  - `demo_krilla32.exe` / `demo_krilla64.exe` + `demo_krilla_harbour.pdf` (generación directa con `krilla` + `hb_zebra`)
 
-**Remftopdf** resuelve esto usando el pipeline vectorial nativo de Windows:
+> **Compatible con BCC, MSVC y MinGW sin `.lib`**: tanto `remftopdf.prg` como `krillapdf.prg` cargan la DLL dinámicamente en tiempo de ejecución (`LoadLibrary`), por lo que basta con añadir los `.prg` a tu proyecto y copiar la DLL junto a tu `.exe`.
+
+---
+
+## Motor 1: Conversión EMF -> PDF Vectorial (`ID2D1PrintControl`)
+
+Tradicionalmente, exportar `TPreview` a PDF en entornos Win32 / FiveWin renderiza cada página `.emf` en un bitmap (`HBITMAP`), produciendo PDFs pesados, sin texto seleccionable y que se pixelan al ampliar.
+
+**Remftopdf** traduce los registros `[MS-EMF]` de FiveWin a primitivas vectoriales nativas de Direct2D y texto DirectWrite:
 
 ```text
 Archivo .EMF (FiveWin TPrinter / TPreview)
@@ -25,7 +43,7 @@ Geometrías Direct2D (ID2D1PathGeometry, líneas, cajas, curvas)
    + Texto vectorial DirectWrite (IDWriteTextLayout, alineación, rotación)
    + Imágenes WIC puntuales (solo logos/bitmaps embebidos)
    │
-   ▼  Grabación en ID2D1CommandList (evitando DrawGdiMetafile / D1227 rasterization!)
+   ▼  Grabación en ID2D1CommandList (evitando DrawGdiMetafile / D1227 rasterization)
 ID2D1CommandList (100% vectorial, independiente de resolución)
    │
    ▼  ID2D1PrintControl::AddPage + IPrintDocumentPackageTargetFactory
@@ -33,144 +51,134 @@ ID2D1CommandList (100% vectorial, independiente de resolución)
 Archivo .PDF vectorial nativo (/Font embebido, texto seleccionable, cero bitmaps de página)
 ```
 
-### Características principales
+- **Requisitos para este motor**: Windows 10/11 (o Server 2016+) con la característica nativa *Microsoft Print to PDF* activa (se autodetecta en cualquier idioma, p. ej. *Imprimir en PDF de Microsoft*) y el servicio `Spooler` activo. Funciona también en RDP/VMs sin GPU gracias al fallback automático a `D3D_DRIVER_TYPE_WARP`.
 
-- **100% vectorial**: texto seleccionable, subconjunto de fuentes embebido (`D2D1_PRINT_FONT_SUBSET_MODE_DEFAULT`), líneas y polígonos sin pixelado.
-- **Sin diálogos emergentes**: escribe directamente al `.pdf` mediante `SHCreateStreamOnFileEx` + `CreateDocumentPackageTargetForPrintJob`.
-- **Autodetección multi-idioma**: localiza `"Microsoft Print to PDF"` automáticamente aunque Windows esté en español (`Imprimir en PDF de Microsoft`), inglés, alemán, francés, etc.
-- **Seguro para hilos UI (STA) de FiveWin**: todo el pipeline COM/Direct2D/PrintControl se ejecuta en un hilo trabajador **MTA** dedicado y sincroniza la finalización con `IPrintDocumentPackageStatusEvent`, evitando bloqueos de interfaz y conflictos de apartment COM.
-- **Fallback automático a WARP**: intenta Direct3D 11 por hardware y cae automáticamente a software (`D3D_DRIVER_TYPE_WARP`), funcionando también en escritorios remotos (RDP), máquinas virtuales y servidores sin GPU.
-- **Soporte mixto Portrait / Landscape**: lee `ENHMETAHEADER.rclFrame` y los bounds Direct2D de cada `.emf` para respetar el tamaño y orientación exactos de cada página.
-- **Compatible con rutas ANSI (Windows-1252) y UTF-8 / UTF-16**: acepta cadenas ANSI clásicas de Harbour/FiveWin con acentos (`ñ`, `á`, `€`, etc.) así como versiones `_w` en UTF-16.
-- **DLLs 32 y 64 bits compiladas en GitHub Actions**: sin necesidad de instalar Rust ni Visual Studio en local.
-
----
-
-## Requisitos en el equipo destino (Windows)
-
-- **Windows 10 / Windows 11** (o Windows Server 2016+).
-- Característica de Windows **Microsoft Print to PDF** habilitada (viene activa por defecto en Windows 10/11) y servicio **Cola de impresión (`Spooler`)** en ejecución.
-
----
-
-## Descarga (sin compilar nada en local)
-
-Cada push a `main` compila y publica los binarios como artefactos en **GitHub Actions**, y cada tag `v*` crea un **GitHub Release** con:
-
-- **DLLs CRT dinámico (estándar MSVC)**:
-  - `remftopdf32.dll` + `remftopdf32.dll.lib` (Windows 32 bits / `i686-pc-windows-msvc`)
-  - `remftopdf64.dll` + `remftopdf64.dll.lib` (Windows 64 bits / `x86_64-pc-windows-msvc`)
-- **DLLs autónomas sin dependencia de `vcruntime140.dll` (`+crt-static`, recomendadas para despliegues con Borland/Embarcadero BCC)**:
-  - `remftopdf32_standalone.dll` (Windows 32 bits, 0 dependencias externas)
-  - `remftopdf64_standalone.dll` (Windows 64 bits, 0 dependencias externas)
-- **Ejecutables Demo Harbour + PDF vectorial de muestra**:
-  - `remftopdf_demo32.exe` / `remftopdf_demo64.exe`
-  - `demo_factura_completa.pdf` (PDF multipágina vectorial generado en vivo por el `.exe` de Harbour en CI)
-- `include/remftopdf.h`, `fivewin/remftopdf.prg`, `fivewin/example_preview.prg` y `examples/harbour_demo/*`
-
----
-
-## Ejecutable Demo en Harbour (`remftopdf_demo32.exe` / `remftopdf_demo64.exe`)
-
-En [`examples/harbour_demo/demo_emf_pdf.prg`](examples/harbour_demo/demo_emf_pdf.prg) se incluye un programa autónomo en **Harbour** (compilado automáticamente en GitHub Actions con las builds oficiales de Harbour MSVC de FiveTechSoft) que:
-
-1. **Genera 3 archivos `.emf` reales a 600 DPI** idénticos a los de `TPrinter` en FiveWin:
-   - `pagina1_factura_vertical.emf`: Factura comercial A4 vertical con cabecera corporativa, cajas redondeadas, filas cebreadas, importes alineados a la derecha (`TA_RIGHT`) y caracteres en español (`ñ`, `ó`, `ª`, `º`).
-   - `pagina2_grafico_horizontal.emf`: Informe A4 apaisado (*Landscape*) con gráfico vectorial de barras, curva Bézier, rejilla discontinua (`PS_DASH`) y eje vertical rotado 90° (`lfEscapement = 900`).
-   - `pagina3_albaran_logo.emf`: Albarán mixto con imagen DIB (`StretchDIBits`) combinada con polígonos y texto 100% vectorial.
-2. **Exporta los EMFs a PDF vectorial** probando tanto `remftopdf_convert_emf_list()` como la sesión incremental (`Create` -> `AddEmf` -> `Finish`).
-
-Uso en Windows (colocando `remftopdf_demo64.exe` junto a `remftopdf64.dll` o `remftopdf64_standalone.dll`):
-
-```bat
-remftopdf_demo64.exe mis_pruebas --open
-```
-
-Compilación local de `demo.hbp` con cualquier compilador C soportado por Harbour (sin necesitar `.lib` de Remftopdf):
-
-```bat
-:: Con Borland / Embarcadero BCC (32 o 64 bits)
-hbmk2 demo.hbp -comp=bcc
-hbmk2 demo.hbp -comp=bcc64
-
-:: Con Microsoft Visual C++ (32 o 64 bits)
-hbmk2 demo.hbp -comp=msvc
-hbmk2 demo.hbp -comp=msvc64
-
-:: Con MinGW (32 o 64 bits)
-hbmk2 demo.hbp -comp=mingw
-hbmk2 demo.hbp -comp=mingw64
-```
-
----
-
-## Uso desde FiveWin (32 y 64 bits)
-
-1. Copia `remftopdf32.dll` (para ejecutables FiveWin 32 bits) o `remftopdf64.dll` (para 64 bits) junto a tu `.exe`.
-2. Añade [`fivewin/remftopdf.prg`](fivewin/remftopdf.prg) a tu proyecto.
-
-### Opción 1: Integración directa con `TPreview` (`rpreview.prg`)
+### Uso con `TPreview` de FiveWin ([`fivewin/remftopdf.prg`](fivewin/remftopdf.prg))
 
 ```xbase
-TPreview():bSaveAsPDF := { | oPreview, cFile, lOpen | ;
-   FWSavePreviewToVectorPDF( oPreview, cFile, lOpen ) }
-```
+// 1) Enganchar al botón PDF del visualizador de impresión de FiveWin:
+oPreview:bSaveAsPDF := { | oPrev, cFile, lOpen | ;
+   FWSavePreviewToVectorPDF( oPrev, cFile, lOpen ) }
 
-### Opción 2: Conversión directa desde una lista/array de archivos EMF
-
-```xbase
-local aEmfs := { "C:\Temp\pag1.emf", "C:\Temp\pag2.emf" }
-
-if ! FW_RemfToPdf( aEmfs, "C:\Facturas\factura_001.pdf" )
+// 2) Conversión directa desde un array de archivos .EMF:
+if ! FW_RemfToPdf( { "C:\Temp\pag1.emf", "C:\Temp\pag2.emf" }, "C:\Facturas\factura.pdf" )
    MsgStop( RemfToPdf_LastError(), "Error PDF" )
 endif
+
+// 3) Sesión incremental página a página:
+oPdf := TRemfToPdf():New( "C:\Facturas\factura.pdf" )
+oPdf:AddEmf( "C:\Temp\pag1.emf" )
+oPdf:AddEmf( "C:\Temp\pag2.emf" )
+oPdf:Finish()
 ```
-
-### Opción 3: Sesión incremental página a página
-
-```xbase
-local oPdf := TRemfToPdf():New( "C:\Facturas\factura_001.pdf" )
-
-if Empty( oPdf:hSession )
-   MsgStop( oPdf:cLastError )
-else
-   oPdf:AddEmf( "C:\Temp\pag1.emf" )
-   oPdf:AddEmf( "C:\Temp\pag2.emf" )
-   if ! oPdf:Finish()
-      MsgStop( oPdf:cLastError )
-   endif
-endif
-```
-
-### Opción 4: Generación directa de PDF con `krilla` (sin impresora virtual, reemplazo moderno de HaruPDF)
-
-La misma DLL incluye además un motor directo basado en **`krilla`** ([`fivewin/krillapdf.prg`](fivewin/krillapdf.prg), [`fivewin/example_krilla.prg`](fivewin/example_krilla.prg) y [`examples/harbour_krilla_demo/demo_krilla_pdf.prg`](examples/harbour_krilla_demo/demo_krilla_pdf.prg)) con soporte para texto UTF-8, cajas redondeadas, círculos, transparencia/marcas de agua, imágenes, enlaces URL e internos, códigos QR/barras (`hb_zebra`), PDF/A y adjuntos (Factur-X / Verifactu) sin depender de ninguna impresora virtual de Windows.
 
 ---
 
-## API C exportada (`include/remftopdf.h`)
+## Motor 2: `TKrillaPdf` — Generación directa de PDF como sustituto de HaruPDF
 
-Todas las funciones se exportan con convención `__stdcall` (`extern "system"`) y nombres **sin decorar** en 32 y 64 bits (mediante [`remftopdf.def`](remftopdf.def)):
+Cuando prefieres generar el PDF directamente por código (en servidores sin cola de impresión, procesos desatendidos, CGI/web o facturas electrónicas con normativa **PDF/A** y adjuntos XML), [`fivewin/krillapdf.prg`](fivewin/krillapdf.prg) ofrece la clase **`TKrillaPdf`** con una API familiar estilo `TPrinter` / `THaruPDF`.
+
+### Ventajas frente a HaruPDF (`libhpdf` / `THaruPDF`)
+
+| Ventaja | Cómo lo resuelve `TKrillaPdf` |
+|---|---|
+| **Sin peleas con UTF-8 ni el símbolo `€`** | Acepta cadenas UTF-8 y ANSI (`Windows-1252`) indistintamente sin configuraciones previas. |
+| **Fuentes de Windows automáticas y ligeras** | Resuelve `"Helvetica"`, `"Courier"`, `"Times"`, `"Arial"` o cualquier `.ttf`/`.otf` en `C:\Windows\Fonts` haciendo *subsetting* solo de los caracteres usados. |
+| **Opacidad real y marcas de agua** | Canal alfa (`0..255`) en textos (`CmSay`), marcas de agua (`Watermark`), cajas (`CmBox`, `CmRoundBox`) y círculos (`CmCircle`). |
+| **PDF/A-2b, PDF/A-3b y adjuntos XML** | `:SetPdfA( 2 )`, `:SetPdfA( 3 )` y `:AttachFile( "factura.xml", "application/xml", ... )` listos para Factur-X / Verifactu. |
+| **Reescritura en cualquier página** | `:GoToPage( n )` permite volver atrás para estampar `"Página X de Total"` antes de cerrar con `:End()`. |
+| **QR y códigos de barras vectoriales** | `:CmDrawBarcode(...)` dibuja 14 tipos de códigos (`QRCODE`, `CODE128`, `EAN13`, `PDF417`, `DATAMATRIX`...) con `hb_zebra` como vectores puros. |
+| **Cero librerías `.lib` que enlazar** | Olvídate de recompilar `libhpdf.lib`, `png.lib` y `zlib.lib` cada vez que cambias entre BCC, MSVC, 32 o 64 bits. |
+
+### Ejemplo rápido con `TKrillaPdf` ([`fivewin/example_krilla.prg`](fivewin/example_krilla.prg))
+
+```xbase
+local oPdf      := TKrillaPdf():New( "factura_krilla.pdf", , , , .t. ) // .t. = abrir al terminar
+local oFontReg  := oPdf:DefineFont( "Helvetica", 10 )
+local oFontBold := oPdf:DefineFont( "Helvetica-Bold", 12 )
+local oFontBig  := oPdf:DefineFont( "Helvetica-Bold", 20 )
+local oFontWm   := oPdf:DefineFont( "Helvetica-Bold", 48 )
+
+oPdf:SetMetadata( "Factura 2026/001", "Mi Empresa S.L.", "Factura Vectorial", "FiveWin + TKrillaPdf" )
+oPdf:SetPdfA( 3 ) // Opcional: conformidad PDF/A-3b
+
+oPdf:StartPage()
+   oPdf:CmBoxColor( 1.2, 1.5, 2.8, 19.5, 0.5, nRgb( 235, 242, 250 ) )
+   oPdf:CmSay( 1.65, 2.0, "FACTURA Nº 2026/001", oFontBig, , nRgb( 20, 60, 120 ) )
+
+   oPdf:CmRoundBox( 3.3, 1.5, 6.2, 19.5, 8, 8, 0.8, nRgb( 160, 180, 200 ), nRgb( 250, 252, 255 ) )
+   oPdf:CmSay( 3.9, 2.0, "Cliente: Comercial Ibérica S.A. — España (€ / ñ / á)", oFontBold )
+   oPdf:SetURLLink( 4.8, 2.0, "Abrir web corporativa", "https://github.com/mastintin/Remftopdf", oFontReg, nRgb( 0, 90, 200 ), "CM" )
+
+   oPdf:CmSay( 7.5, 19.0, "Total: 1.234,56 €", oFontBold, , 0, , 1 ) // 1 = alineado a la derecha
+   oPdf:CmDrawBarcode( 22.0, 2.0, 2.4, 2.4, "QRCODE", "https://github.com/mastintin/Remftopdf" )
+   oPdf:Watermark( "COPIA", oFontWm, nRgb( 180, 180, 180 ), 75, 45 )
+oPdf:EndPage()
+
+oPdf:End()
+```
+
+Documentación detallada de todos los métodos, parámetros, fuentes, códigos de barras y recetas en **[`docs/TKRILLAPDF.md`](docs/TKRILLAPDF.md)**.
+
+---
+
+## Ejecutables Demo en Harbour puro (32 y 64 bits)
+
+El repositorio incluye dos demos autónomas en Harbour puro (sin requerir librerías comerciales de FiveWin) que se compilan y ejecutan automáticamente en cada build de GitHub Actions:
+
+1. **Demo EMF -> Direct2D** ([`examples/harbour_demo/demo_emf_pdf.prg`](examples/harbour_demo/demo_emf_pdf.prg)): genera 3 archivos `.emf` a 600 DPI (factura vertical, gráfico Bézier apaisado con texto a 90° y albarán con logo DIB) y los exporta a PDF vectorial.
+2. **Demo directa Krilla + `hb_zebra`** ([`examples/harbour_krilla_demo/demo_krilla_pdf.prg`](examples/harbour_krilla_demo/demo_krilla_pdf.prg)): genera un PDF multipágina vertical + horizontal con enlaces, marca de agua translúcida, código QR y Code128 vectoriales usando `TKrillaPdfPure`.
+
+Ambos proyectos `.hbp` pueden compilarse en local con cualquier compilador C de Harbour:
+
+```bat
+:: Borland / Embarcadero BCC (32 o 64 bits)
+hbmk2 demo.hbp -comp=bcc
+hbmk2 demo_krilla.hbp -comp=bcc
+
+:: Microsoft Visual C++ (32 o 64 bits)
+hbmk2 demo.hbp -comp=msvc64
+hbmk2 demo_krilla.hbp -comp=msvc64
+
+:: MinGW (32 o 64 bits)
+hbmk2 demo.hbp -comp=mingw64
+hbmk2 demo_krilla.hbp -comp=mingw64
+```
+
+---
+
+## Resumen de la API C exportada ([`include/remftopdf.h`](include/remftopdf.h))
+
+Todas las funciones se exportan con convención `__stdcall` (`PASCAL`) y nombres **sin decorar** en 32 y 64 bits ([`remftopdf.def`](remftopdf.def)):
+
+### Funciones generales y motor EMF (`ID2D1PrintControl`)
 
 | Función | Descripción |
 |---|---|
 | `remftopdf_version()` | Versión de la librería (`const char*`). |
 | `remftopdf_last_error(buf, len)` / `_w` | Último mensaje de error en el hilo actual. |
-| `remftopdf_find_pdf_printer(buf, len)` / `_w` | Detecta el nombre local de Microsoft Print to PDF. |
+| `remftopdf_find_pdf_printer(buf, len)` / `_w` | Detecta el nombre local de *Microsoft Print to PDF*. |
 | `remftopdf_convert_emf_list(emfs, pdf, printer, dpi)` / `_w` | Convierte una lista de `.emf` (`;`, `\n` o `|`) a un PDF vectorial. |
-| `remftopdf_session_create(pdf, printer, dpi)` / `_w` | Inicia una sesión incremental y devuelve un handle opaco. |
+| `remftopdf_session_create(pdf, printer, dpi)` / `_w` | Inicia una sesión incremental EMF y devuelve un handle opaco. |
 | `remftopdf_session_add_emf(sess, emf)` / `_w` | Añade un archivo `.emf` como nueva página vectorial. |
-| `remftopdf_session_finish(sess)` | Cierra `ID2D1PrintControl`, espera al spooler y libera el handle. |
-| `remftopdf_session_cancel(sess)` | Cancela la sesión, borra salida incompleta y libera el handle. |
+| `remftopdf_session_finish(sess)` / `remftopdf_session_cancel(sess)` | Finaliza esperando al spooler o cancela la sesión y libera el handle. |
 
----
+### Funciones del motor PDF directo (`krilla`, coordenadas en milipuntos `1000 = 1 pt`)
 
-## Compilación en la nube (GitHub Actions)
-
-No hace falta instalar nada localmente. El repositorio incluye dos workflows:
-
-- [`.github/workflows/ci.yml`](.github/workflows/ci.yml): compila en `windows-latest` para `i686-pc-windows-msvc` (32 bits) y `x86_64-pc-windows-msvc` (64 bits), verifica las exportaciones de la DLL con `dumpbin /EXPORTS`, ejecuta tests unitarios y de integración (generando EMFs reales con GDI y validando el PDF vectorial resultante) y sube las DLLs como artefactos.
-- [`.github/workflows/release.yml`](.github/workflows/release.yml): al crear un tag `v*` (por ejemplo `v0.1.0`), empaqueta y publica automáticamente un GitHub Release con las DLLs de 32 y 64 bits y sus checksums SHA-256.
+| Función | Descripción |
+|---|---|
+| `remftopdf_kr_create(pdf, w_mpt, h_mpt)` | Crea un documento PDF directo en memoria. |
+| `remftopdf_kr_set_default_size(sess, w_mpt, h_mpt)` | Cambia el tamaño de página por defecto. |
+| `remftopdf_kr_add_page(sess, w_mpt, h_mpt)` / `remftopdf_kr_goto_page(sess, page)` | Añade una página nueva o salta a una página existente (`1-based`). |
+| `remftopdf_kr_page_count(sess)` / `remftopdf_kr_current_page(sess)` | Consulta total de páginas o página activa. |
+| `remftopdf_kr_define_font(sess, font_name)` / `remftopdf_kr_measure_text(...)` | Carga una fuente TrueType/OpenType y mide el ancho exacto de un texto. |
+| `remftopdf_kr_draw_text(...)` / `remftopdf_kr_draw_text_ex(...)` | Dibuja texto UTF-8/ANSI con alineación, color RGB, opacidad alfa y rotación. |
+| `remftopdf_kr_draw_line(...)` / `remftopdf_kr_draw_rect(...)` / `remftopdf_kr_draw_rect_ex(...)` | Dibuja líneas, cajas y rectángulos con esquinas redondeadas y opacidad. |
+| `remftopdf_kr_draw_circle(...)` / `remftopdf_kr_draw_image(...)` | Dibuja círculos vectoriales e incrusta imágenes (`PNG`, `JPG`, `BMP`). |
+| `remftopdf_kr_add_url_link(...)` / `remftopdf_kr_add_page_link(...)` | Añade enlaces clicables externos (URL) o internos a otra página. |
+| `remftopdf_kr_set_metadata(...)` / `remftopdf_kr_set_pdfa(sess, level)` | Define metadatos y conformidad `PDF/A-2b` (`2`) o `PDF/A-3b` (`3`). |
+| `remftopdf_kr_attach_file(sess, path, mime, desc)` | Incrusta archivos adjuntos en el PDF (ej. XML Factur-X / Verifactu). |
+| `remftopdf_kr_finish(sess)` / `remftopdf_kr_cancel(sess)` | Genera el archivo `.pdf` final en disco o cancela liberando memoria. |
 
 ---
 
