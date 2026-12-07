@@ -28,9 +28,11 @@
 static hRemfDll := 0
 
 //----------------------------------------------------------------------------//
-// Carga la DLL una sola vez (intenta remftopdf32/64.dll, luego _standalone y remftopdf.dll)
+// Carga la DLL una sola vez (busca en carpeta actual y en la carpeta del .EXE)
 //----------------------------------------------------------------------------//
 function RemfToPdf_Load( cCustomDll )
+
+   local cExeDir := hb_DirBase()
 
    if hRemfDll != 0
       return hRemfDll
@@ -44,12 +46,24 @@ function RemfToPdf_Load( cCustomDll )
       hRemfDll := LoadLibrary( REMF_DLL_NAME )
    endif
 
+   if hRemfDll == 0 .and. ! Empty( cExeDir )
+      hRemfDll := LoadLibrary( cExeDir + REMF_DLL_NAME )
+   endif
+
    if hRemfDll == 0
       hRemfDll := LoadLibrary( REMF_DLL_STANDALONE_NAME )
    endif
 
+   if hRemfDll == 0 .and. ! Empty( cExeDir )
+      hRemfDll := LoadLibrary( cExeDir + REMF_DLL_STANDALONE_NAME )
+   endif
+
    if hRemfDll == 0
       hRemfDll := LoadLibrary( "remftopdf.dll" )
+   endif
+
+   if hRemfDll == 0 .and. ! Empty( cExeDir )
+      hRemfDll := LoadLibrary( cExeDir + "remftopdf.dll" )
    endif
 
 return hRemfDll
@@ -145,19 +159,38 @@ function FW_RemfToPdf( xEmfFiles, cPdfFile, cPrinter, nRasterDpi )
 return ( nRet == REMF_OK )
 
 //----------------------------------------------------------------------------//
-// Drop-in compatible con TPreview / FWSavePreviewToPDF( oDevice, cPdf, lOpen )
+// Drop-in compatible con TPreview:bSaveAsPDF y FWSavePreviewToPDF()
+// Acepta indistintamente:
+//   - oPreview (TPreview, que es lo que pasa rpreview.prg en bSaveAsPDF)
+//   - oDevice  (TPrinter, que contiene :aMeta directamente)
+//   - aMeta    (Array de rutas .emf)
 //----------------------------------------------------------------------------//
-function FWSavePreviewToVectorPDF( oDevice, cPdfFile, lOpen )
+function FWSavePreviewToVectorPDF( oPrevOrDev, cPdfFile, lOpen )
 
-   local lOk := .f.
+   local aMeta
+   local lOk      := .f.
+   local lPrompted := Empty( cPdfFile )
 
-   DEFAULT lOpen := .f.
-
-   if oDevice == nil .or. Empty( oDevice:aMeta )
+   if oPrevOrDev == nil
       return ""
    endif
 
-   if Empty( cPdfFile )
+   if ValType( oPrevOrDev ) == "A"
+      aMeta := oPrevOrDev
+   elseif ValType( oPrevOrDev ) == "O"
+      if __ObjHasData( oPrevOrDev, "AMETA" )
+         aMeta := oPrevOrDev:aMeta
+      elseif __ObjHasData( oPrevOrDev, "ODEVICE" ) .and. oPrevOrDev:oDevice != nil .and. ;
+             __ObjHasData( oPrevOrDev:oDevice, "AMETA" )
+         aMeta := oPrevOrDev:oDevice:aMeta
+      endif
+   endif
+
+   if Empty( aMeta )
+      return ""
+   endif
+
+   if lPrompted
       cPdfFile := cGetFile( "Archivos PDF (*.pdf)|*.pdf", "Guardar como PDF vectorial", , , .t. )
       if Empty( cPdfFile )
          return ""
@@ -167,7 +200,11 @@ function FWSavePreviewToVectorPDF( oDevice, cPdfFile, lOpen )
       endif
    endif
 
-   lOk := FW_RemfToPdf( oDevice:aMeta, cPdfFile )
+   if lOpen == nil
+      lOpen := lPrompted
+   endif
+
+   lOk := FW_RemfToPdf( aMeta, cPdfFile )
 
    if ! lOk
       MsgStop( "Error generando PDF vectorial:" + CRLF + RemfToPdf_LastError(), "Remftopdf" )

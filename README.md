@@ -112,8 +112,8 @@ hbmk2 demo.hbp -comp=mingw64
 ### Opción 1: Integración directa con `TPreview` (`rpreview.prg`)
 
 ```xbase
-TPreview():bSaveAsPDF := { | oDevice, cFile, lOpen | ;
-   FWSavePreviewToVectorPDF( oDevice, cFile, lOpen ) }
+TPreview():bSaveAsPDF := { | oPreview, cFile, lOpen | ;
+   FWSavePreviewToVectorPDF( oPreview, cFile, lOpen ) }
 ```
 
 ### Opción 2: Conversión directa desde una lista/array de archivos EMF

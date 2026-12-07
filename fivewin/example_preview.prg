@@ -10,9 +10,10 @@ function Main()
    local cPdf := "factura_vectorial.pdf"
 
    // 1) Registrar nuestro generador vectorial como backend PDF de FiveWin Preview
-   //    (opcional: en versiones de FWH que soportan TPreview():bSaveAsPDF)
-   TPreview():bSaveAsPDF := { | oDevice, cFile, lOpen | ;
-      FWSavePreviewToVectorPDF( oDevice, cFile, lOpen ) }
+   //    Nota: rpreview.prg pasa oPreview (TPreview) como primer argumento a bSaveAsPDF.
+   //    FWSavePreviewToVectorPDF acepta tanto oPreview como oPreview:oDevice.
+   TPreview():bSaveAsPDF := { | oPreview, cFile, lOpen | ;
+      FWSavePreviewToVectorPDF( oPreview, cFile, lOpen ) }
 
    // 2) Crear un documento de prueba con PRINT ... PREVIEW
    PRINT oPrn NAME "Factura Vectorial FiveWin" PREVIEW
